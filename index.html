@@ -448,6 +448,10 @@ function allItems(){
   return out;
 }
 var paidOf=function(it){if(it.status==='Cancelled')return 0;var c=costOf(it);if(it.status==='Paid')return c;return Math.max(0,Math.min(c,+it.deposit||0))};
+var paysOf=function(it){var c=costOf(it),dep=Math.max(0,Math.min(c,+it.deposit||0)),dby=String(it.depBy||it.paidBy||''),by=String(it.paidBy||'');
+  if(it.status==='Cancelled')return [];
+  if(it.status==='Paid'){var r=[];if(dep>0)r.push({by:dby,amt:dep});if(c-dep>0.005)r.push({by:by,amt:c-dep});return r}
+  return dep>0?[{by:dby,amt:dep}]:[]};
 var TIDS=['1a','1b','2a','2b'];
 var tname=function(t){var c=cfg(),n=c['n'+t];return n||(PARTY(t.charAt(0))+' '+(t.charAt(1)==='a'?'1':'2'))};
 var whoOf=function(it){var w=it.who;if(typeof w==='string'&&w){var a=w.split(',').filter(function(x){return TIDS.indexOf(x)>=0});if(a.length)return a}var f=forOf(it);return f==='1'?['1a','1b']:(f==='2'?['2a','2b']:TIDS.slice())};
@@ -490,9 +494,12 @@ function calc(){
     var pa=paidOf(it),f=cost>0?pa/cost:0;
     if(pa>0){T.pd1+=sh1*f;T.pd2+=sh2*f;T.types[it.bucket].pd1+=sh1*f;T.types[it.bucket].pd2+=sh2*f;
       T.paid+=pa;T.types[it.bucket].paid+=pa;
-      if(String(it.paidBy)==='1'){T.paid1+=pa;T.fair1+=shareOf(it)*f}
-      else if(String(it.paidBy)==='2'){T.paid2+=pa;T.fair1+=shareOf(it)*f}
-      else T.missing++;
+      var miss=false;
+      paysOf(it).forEach(function(q){var fr=cost>0?q.amt/cost:0;
+        if(q.by==='1'){T.paid1+=q.amt;T.fair1+=shareOf(it)*fr}
+        else if(q.by==='2'){T.paid2+=q.amt;T.fair1+=shareOf(it)*fr}
+        else miss=true});
+      if(miss)T.missing++;
     }
     T.yet1+=shareOf(it)*(1-f);
   });
@@ -871,13 +878,13 @@ function whoChips(coll,it,field){
 }
 function totLine(it){var n=cntOf(it);return (it.per==='pp'||it.per==='pc')?'= '+money(costOf(it),2)+' in total for '+unitWord(it):(n===4?'for everyone':'for '+n+' '+(n===1?'person':'people'))}
 function payFields(coll,it,c){
-  var needs=(paidOf(it)>0&&!it.paidBy)?'needs':'';
+  var needs=(paidOf(it)>0&&!(paysOf(it).length&&paysOf(it).every(function(q){return q.by})))?'needs':'';
   var dflt=money(costOf(it)*p1frac(it),2);
   return '<label class="wide">Who is this for?'+whoChips(coll,it)+'</label>'+lab('Status',sel(coll,it.id,'status',it.status,STATUS,'st-'+it.status))+
     lab('Price is',sel(coll,it.id,'per',it.per==='pp'?'pp':(it.per==='pc'?'pc':'total'),[['total','The total price'],['pp','Per person'],['pc','Per couple']]))+
     lab('Price (AUD)',fld(coll,it.id,'cost',it.cost,'num','0.00'))+lab('Paid by',sel(coll,it.id,'paidBy',it.paidBy||'',[['',''],['1',c.p1],['2',c.p2]],needs))+
     lab('Payment due date',fld(coll,it.id,'dueDate',it.dueDate,'date'))+lab('Amount due then (AUD)',fld(coll,it.id,'dueAmt',it.dueAmt,'num','blank = what is left'))+
-    lab('Part paid so far (AUD)',fld(coll,it.id,'deposit',it.deposit,'num','e.g. deposit')+'<span class="hint">Leave blank if none. Status Paid means paid in full.</span>')+
+    lab('Part paid so far (AUD)',fld(coll,it.id,'deposit',it.deposit,'num','e.g. deposit')+'<span class="hint">Leave blank if none. Status Paid means paid in full.</span>')+lab('Part payment paid by',sel(coll,it.id,'depBy',it.depBy||'',[['','Same as Paid by'],['1',c.p1],['2',c.p2]]))+
     '<div class="wide totline">'+esc(totLine(it))+(it.status!=='Paid'&&paidOf(it)>0?'. Paid '+money(paidOf(it),2)+', '+money(costOf(it)-paidOf(it),2)+' still to pay':'')+'</div>'+
     lab(esc(c.p1)+' share (AUD)',fld(coll,it.id,'share',it.share,'num','auto: '+dflt));
 }
